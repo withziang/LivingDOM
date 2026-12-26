@@ -1,20 +1,81 @@
 # LivingDOM — System design
 
-**Draft 0.2 · Companion to [Product Requirements 0.2](requirements.md) · Private pilot**
+[Requirements](requirements.md) · Draft 0.3 · Single-host pilot
 
-Serve the best available artwork immediately. On a personal miss, show today’s shared edition while one queued job prepares a private replacement. Neither generation nor validation blocks initial display.
+## What the visitor sees
 
-![Delivery and generation paths](architecture.png)
+```mermaid
+flowchart TD
+    A[Visitor] --> B[LivingDOM runtime]
+    B --> C{Resolver checks today's personal cache}
+    C -->|Hit| D[Show saved personal art]
+    C -->|Miss| E[Resolve fallback and start or join one job]
+    E --> F[Show shared daily art immediately]
+    E --> G[Prepare personal art in the background]
+    G -->|Validated and published| H[Swap when the new frame is ready]
+    G -->|Retries exhausted| I[Keep the fallback]
+```
 
-**Delivery.** The browser knows a component ID. Python decides which saved version the visitor may see. The browser submits a short-lived grant to load the document in a separate frame. A repeat visit uses two exchanges to fetch the art, one delivery check and zero model calls.
+If shared art is missing, use the latest eligible artwork or a bundled illustration. Visitors without personalization use the shared edition only.
 
-**Generation.** One worker in the Python application picks up durable jobs. It asks Gemini for HTML and a brief theme note, runs a disposable browser check, then publishes the file. The HTTP server continues serving existing works during generation.
+## How a job reaches storage
 
-**Deployment.** Two HTTPS hostnames route to one application process through a local reverse proxy. SQLite and the artwork directory live on persistent local disk. The validator runs outside the application’s trust boundary. A daily timer warms one shared edition per component. No separate queue server or CDN is needed.
+```mermaid
+flowchart TD
+    A[Personal request] --> B[Job builder]
+    S[Daily scheduler] -->|Shared scope| B
+    D[Component definition] --> B
+    C[Allowed context] --> B
+    M[Latest theme note] --> B
+    B --> J[One GenerationJob with inputs and target key]
+    J --> Q[(SQLite queue)]
+    Q --> W[Worker calls Gemini]
+    W --> V{Validate HTML in sandbox}
+    V -->|Pass| P[Save immutable HTML]
+    P --> U[Commit cache pointer and new note together]
+    V -->|Fail| X[Discard HTML and note]
+    X --> R{Retry available?}
+    R -->|Yes| T[Wait 5 minutes and recheck eligibility]
+    T -->|Eligible| Q
+    T -->|Ineligible| K[Keep existing artwork and memory]
+    R -->|No| K
+```
 
-**Decision to test first.** Prove the isolated frame can display a saved file, survive a reload through the host and reject a copied address. That experiment requires no API key.
+One automatic retry generates **fresh HTML**. Both attempts count toward the daily budget. Shared jobs use only shared context and memory.
 
-## 1. From an HTML prompt to a saved work
+## First visit and repeat visit
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant R as Resolver
+    participant Q as Queue
+    participant W as Worker
+    participant S as Storage
+    B->>R: Request today's art
+    R->>S: Look up personal edition
+    S-->>R: Miss
+    R->>Q: Submit or join one job
+    R-->>B: Shared art grant and job ID
+    B->>B: Display shared art
+    Q->>W: Complete job inputs
+    W->>W: Generate and validate
+    W->>S: Publish approved version and note
+    B->>R: Poll job status
+    R-->>B: Personal art grant
+    B->>B: Load and swap frames
+    Note over B,S: Same visitor returns later today
+    B->>R: Request today's art
+    R->>S: Look up personal edition
+    S-->>R: Hit
+    R-->>B: Personal art grant
+    B->>B: Display saved art without generation
+```
+
+## Implementation details
+
+<details>
+<summary>1. From an HTML prompt to a saved work</summary>
 
 ### Authoring contract
 
@@ -40,7 +101,10 @@ A Python registration command parses the authored page with an HTML parser. It r
 
 **Tuesday, 08:00.** A new visit displays Tuesday’s shared work. The queued personal job carries Monday’s private note. A paper city appears when ready. If validation fails, the shared artwork stays visible. A tab left open since Monday never switches on a timer.
 
-## 2. Browser and API contract
+</details>
+
+<details>
+<summary>2. Browser and API contract</summary>
 
 ### Endpoints on the application origin
 
@@ -67,7 +131,10 @@ A ready response is HTTP 200. An accepted miss returns 202 with a job handle and
 
 Reserve space and retain the authored fallback. Announce loading, failure or previous status without moving focus. Keep stop and replay buttons outside the frame. Stop removes the frame and cancels local polling. Ignore late responses after stop. For reduced motion, wait for explicit play before mounting. Never insert generated markup into the host DOM.
 
-## 3. Serving private HTML across origins
+</details>
+
+<details>
+<summary>3. Serving private HTML across origins</summary>
 
 ### One-use delivery protocol
 
@@ -85,7 +152,10 @@ A copied frame URL carries no authority. A stolen unused grant is still a bearer
 
 **Browser check.** Frame load events do not prove successful rendering. Have the trusted parent check grant status through POST /v1/receipts/check with the grant in the body and eligible scope after load or timeout. Retry an expired grant once. Report failure and restore fallback if delivery fails. Test form targeting, Origin headers, replay and blocked cookies in Chromium, Firefox and Safari before adopting this protocol.
 
-## 4. The generator and creative memory
+</details>
+
+<details>
+<summary>4. The generator and creative memory</summary>
 
 ### One request, two outputs
 
@@ -108,7 +178,10 @@ Request structured output with an HTML string and optional note. Decode the docu
 
 **Provider adapter.** Keep the model name, output limit and API key server-side. Set explicit timeouts, disable implicit generation retries and record finish reason and token usage. Check the chosen model’s output limit in the pilot. The file-size ceiling does not guarantee the model can emit that much HTML.
 
-## 5. Persistence and consistency
+</details>
+
+<details>
+<summary>5. Persistence and consistency</summary>
 
 ### SQLite records
 
@@ -116,7 +189,7 @@ Request structured output with an HTML string and optional note. Decode the docu
 
 **editions** has a unique edition key and a nullable current version. **versions** stores a random ID, edition, sequence, relative path, digest, size, model, policy and publication time. **memory** holds only the latest note, tokenizer ID and source version per scope and revision.
 
-**jobs** stores the immutable job payload, edition, expected prior version, consent epoch, state, attempt count and retry time. A partial unique index permits one queued or running job per edition. **usage** records each reserved provider attempt by UTC dispatch day. **grants** records expiry, consumption and delivery status for short-lived receipts.
+**jobs** stores the immutable job payload, edition, expected prior version, consent epoch, state, attempt count and retry time. A partial unique index permits one queued, cooling down or running job per edition. **usage** records each reserved provider attempt by UTC dispatch day. **grants** records expiry, consumption and delivery status for short-lived receipts.
 
 ### Publication protocol
 
@@ -128,7 +201,10 @@ Request structured output with an HTML string and optional note. Decode the docu
 
 **Detect damage.** Check digest on resolution and delivery. Quarantine a damaged version and invalidate its grants. Find the latest eligible intact predecessor. Route repair through the ordinary miss path, including budget checks. Keep file operations off the asynchronous request loop.
 
-## 6. Jobs, failures and operating limits
+</details>
+
+<details>
+<summary>6. Jobs, failures and operating limits</summary>
 
 ### Single-worker scheduling
 
@@ -136,11 +212,13 @@ Request structured output with an HTML string and optional note. Decode the docu
 
 **Dispatch.** Claim a shared job first, otherwise the oldest eligible job, recheck permissions and reserve one attempt in the same transaction. Count all dispatched generations, including failures, manual replacements and uncertain outcomes after crashes. At 25 attempts per UTC day, return a budget status with the next reset time. Continue serving hits and eligible predecessors.
 
-**Bound waiting.** Proposed pilot defaults allow one running and two waiting jobs. Return 429 with Retry-After and any eligible display grant on overflow. Joiners still receive the existing job. Expire jobs waiting over 90 seconds without charging. Allow 60 seconds for generation and 10 seconds for validation. Visitors can leave while a job completes.
+**Bound waiting.** Proposed pilot defaults allow one running and two waiting jobs. Return 429 with Retry-After and any eligible display grant on overflow. Joiners still receive the existing job. Expire jobs waiting over 90 seconds after becoming eligible without charging. Allow 60 seconds for generation and 10 seconds for validation. Visitors can leave while a job completes.
 
 ### Failure behavior
 
-**Timeout, invalid output or provider error.** Mark failed and return a safe status. Keep the visible fallback. After five minutes allow one retry, scheduled for shared work and visitor-triggered for personal work. Further attempts require the operator or a new day. Polling cannot consume retries.
+**Validation failure.** Discard the candidate and its note. Keep the job active with a retry time five minutes ahead. The scheduler requeues it once after rechecking consent, revision, date and budget. Generate fresh HTML from the original inputs. During cooldown, duplicate requests join the job and polls report pending. Never accept the rejected bytes.
+
+**Retry limit.** Each edition has one retry across validation failures, timeouts and provider errors. For timeouts or provider errors, the next personal visit or shared scheduler may trigger it after cooldown. On exhaustion, return a terminal status and keep the fallback. Only a new day or operator action can start another attempt.
 
 **Midnight or replacement.** Jobs retain their original date. A new day can queue separately. A forced replacement leaves the old pointer live until commit. A prompt or policy change revokes affected grants and makes stale jobs ineligible to publish.
 
@@ -148,7 +226,10 @@ Request structured output with an HTML string and optional note. Decode the docu
 
 **Capacity.** At the proposed limits, 25 successful maximum-size files add at most 50 MiB per day before cleanup, excluding staging and database overhead. One shared build leaves at most 24 personal attempts. This limit suits a private pilot.
 
-## 7. Isolation and data lifecycle
+</details>
+
+<details>
+<summary>7. Isolation and data lifecycle</summary>
 
 ### Generated code is untrusted
 
@@ -173,7 +254,10 @@ Use a Secure, HttpOnly, SameSite=Lax, host-only cookie after opt-in. Confirm it 
 
 On reset, revoke the session and grants, cancel jobs, remove pointers and memory, clear the cookie and unload active frames in cooperating tabs. Queue file deletion durably and retry failures. Previously delivered bytes cannot be recalled. Keep two successful versions per scope and component. Purge inactive personal scopes after 30 days. Retain only anonymous usage totals beyond deletion.
 
-## 8. Build order and verification
+</details>
+
+<details>
+<summary>8. Build order and verification</summary>
 
 ### M1 · Prove static delivery first
 
@@ -195,7 +279,10 @@ On reset, revoke the session and grants, cancel jobs, remove pointers and memory
 
 Confirm UTC versus visitor-local renewal, whether two retained versions are enough and whether the grant handoff works across target browsers. Revisit queue size and model limits with measurements. Defer distributed workers, CDN caching and multiple coordinated artworks until the single-component experiment succeeds.
 
-## 9. GenerationJob and cache selection
+</details>
+
+<details>
+<summary>9. GenerationJob and cache selection</summary>
 
 See requirements V2 and T06 for the fallback order. Shared art is intentionally visible to every visitor. Only the owner may see a private edition. The queue carries work awaiting generation. Finished HTML goes directly to storage after validation.
 
@@ -224,7 +311,10 @@ See requirements V2 and T06 for the fallback order. Shared art is intentionally 
 
 **Upgrade once.** Poll the desired job while showing the selected fallback. On success, load the new version in a second hidden frame. Swap after the delivery receipt, then remove the old frame. Keep the old one on failure. Do not restart playback after stop or change a visitor’s display solely at midnight.
 
-## 10. Daily scheduling and Gemini capacity
+</details>
+
+<details>
+<summary>10. Daily scheduling and Gemini capacity</summary>
 
 ### Keep a shared edition ready
 
@@ -243,3 +333,19 @@ Use one common admission limiter across workers. Honor provider retry timing on 
 ### Additional acceptance checks
 
 Run the timer twice with ten visitors arriving. Expect one shared job and at most one private job per admitted profile. Inspect payloads for cross-profile data. Simulate provider throttling, an empty cache, rejected HTML and a stopped frame. Confirm immediate fallback, unchanged memory on failure and zero generation on a personal hit.
+
+</details>
+
+<details>
+<summary>Single-host deployment</summary>
+
+
+**Delivery.** The browser knows a component ID. Python decides which saved version the visitor may see. The browser submits a short-lived grant to load the document in a separate frame. A repeat visit uses two exchanges to fetch the art, one delivery check and zero model calls.
+
+**Generation.** One worker in the Python application picks up durable jobs. It asks Gemini for HTML and a brief theme note, runs a disposable browser check, then publishes the file. The HTTP server continues serving existing works during generation.
+
+**Deployment.** Two HTTPS hostnames route to one application process through a local reverse proxy. SQLite and the artwork directory live on persistent local disk. The validator runs outside the application’s trust boundary. A daily timer warms one shared edition per component. No separate queue server or CDN is needed.
+
+**Decision to test first.** Prove the isolated frame can display a saved file, survive a reload through the host and reject a copied address. That experiment requires no API key.
+
+</details>

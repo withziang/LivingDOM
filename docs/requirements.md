@@ -1,10 +1,50 @@
 # LivingDOM — Product requirements
 
-**Draft 0.2 · Self-hosted art experiment · For review**
+[System design](system-design.md) · Draft 0.3 · Private pilot
 
-A developer gives one part of a web page a prompt. Gemini writes an interactive artwork for that space. LivingDOM saves the finished HTML and serves it again whenever the same visitor returns that day. Tomorrow, Gemini gets a short memory of the piece and the freedom to take it somewhere else.
+One HTML component gives each visitor a daily artwork. Refreshing reuses the saved HTML.
 
-## What the first release should prove
+## Which artwork appears?
+
+```mermaid
+flowchart TD
+    A{Personalization enabled?} -->|Yes| B{Personal art today?}
+    A -->|No| C{Shared art today?}
+    B -->|Hit| D[Show personal art]
+    B -->|Miss| E[Start or join a personal job]
+    E --> C
+    C -->|Hit| F[Show shared art]
+    C -->|Miss| G[Start or join the shared job]
+    G --> H[Show eligible older art or bundled fallback]
+```
+
+When the requested edition is ready, the runtime replaces the fallback without a refresh.
+
+## What carries over to tomorrow?
+
+```mermaid
+flowchart LR
+    A[Monday's approved work] --> B[Saved HTML]
+    B --> C[Monday visits]
+    A --> D[Theme note under 100 tokens]
+    D --> E[Tuesday's generation]
+```
+
+> A silver ocean knots into threads at a touch.
+
+Only the latest note goes forward. Previous HTML, CSS and JavaScript stay out of the prompt.
+
+## Milestones
+
+1. **One working component** — generate, validate, save and replay an artwork.
+2. **Personal daily editions** — add opt-in profiles, shared fallback and short creative memory.
+
+The pilot runs on one host. Full-page generation, accounts, public sharing, distributed workers and CDN delivery are outside the MVP.
+
+## Requirements and acceptance tests
+
+<details>
+<summary>What the first release should prove</summary>
 
 **For visitors.** A work can feel personal and surprising while remaining familiar on refresh. The same code can move differently each time it runs. We preserve the work, without freezing a particular frame or saving every interaction.
 
@@ -12,17 +52,26 @@ A developer gives one part of a web page a prompt. Gemini writes an interactive 
 
 **For operators.** One Python process and local persistent storage should suffice for a private demo. Returning visitors should still see their saved work when Gemini is offline. A TypeScript runtime loads it in the browser.
 
-## Two milestones
+</details>
+
+<details>
+<summary>Two milestones</summary>
 
 **M1 · One working component.** Generate one shared artwork from an author’s prompt, check it, save it as HTML and embed it safely. Prove that a reload and a server restart both reuse the saved file. Let the operator request a replacement.
 
 **M2 · A personal daily edition.** Add anonymous first-party identity, optional preferences, daily renewal and a rolling theme note under 100 tokens. Demonstrate two visitors over several simulated days. M1 and M2 together define the MVP.
 
-## Scope and decision status
+</details>
+
+<details>
+<summary>Scope and decision status</summary>
 
 The requirements below describe the proposed MVP. Items marked “proposed” are reviewable defaults. The project does not yet need a custom compiler, full-page generation, accounts, public sharing, multiple workers or a CDN. Hosting and detailed system design come later.
 
-## 1. Authoring and visitor experience
+</details>
+
+<details>
+<summary>1. Authoring and visitor experience</summary>
 
 ### A minimal page integration
 
@@ -50,7 +99,10 @@ The example below proposes the public syntax. The developer loads the compiled r
 
 **V4 · Recovery.** If no eligible work exists, show the authored fallback on failure. Explain when a retry is available. The fallback also works when the runtime fails to load.
 
-## 2. Creative freedom and memory
+</details>
+
+<details>
+<summary>2. Creative freedom and memory</summary>
 
 ### What Gemini receives
 
@@ -74,7 +126,10 @@ The example below proposes the public syntax. The developer loads the compiled r
 
 **Tuesday’s possible response.** A paper city folds toward the cursor. Its streets loosen like knots when the visitor lets go. The gesture survives the change of medium.
 
-## 3. Generation, storage and delivery
+</details>
+
+<details>
+<summary>3. Generation, storage and delivery</summary>
 
 ### What counts as the same work
 
@@ -96,7 +151,10 @@ The example below proposes the public syntax. The developer loads the compiled r
 
 **6. Handle forced replacement.** An authenticated operator may regenerate a current edition for testing. Assign a new version, keep the old file available during validation and switch only on success. Ordinary refreshes never force a replacement.
 
-## 4. Privacy and executable code
+</details>
+
+<details>
+<summary>4. Privacy and executable code</summary>
 
 ### Personalization boundaries
 
@@ -116,13 +174,16 @@ The example below proposes the public syntax. The developer loads the compiled r
 
 **S4 · Recognize limits.** Browser sandboxing alone cannot guarantee CPU limits or prevent every navigation channel. Keep the demo private until independent isolation, abuse and content reviews establish acceptable public-use safeguards. Never embed secrets in the artwork.
 
-## 5. Operations and evaluation
+</details>
+
+<details>
+<summary>5. Operations and evaluation</summary>
 
 ### Proposed limits for a single-host demo
 
 **O1 · Bound cost.** Allow one active generation at a time. Set a configurable daily cap, initially 25 model attempts across the demo, including manual calls and failures. Check it before dispatch. Reserve capacity atomically and persist usage across restarts. At the cap, serve eligible saved work or fallback.
 
-**O2 · Bound waiting.** Start with a 60-second generation deadline, a 10-second validation deadline and a 2 MiB HTML limit. After failure, suppress repeated calls for that edition for five minutes. Allow one retry, scheduled for shared work and visitor-triggered for personal work, then require operator intervention or the next day. Never retry on every refresh.
+**O2 · Bound waiting.** Allow 60 seconds for generation, 10 seconds for validation and 2 MiB per file. After failed validation, automatically regenerate once after five minutes if still eligible. Timeouts and provider errors share that retry allowance. Never retry on every refresh.
 
 **O3 · Observe outcomes.** Record cache hits, misses, joined requests, latency, token use, errors by category, fallback use and stored bytes. Keep private source, notes, request bodies and access credentials out of logs. Show visitors a plain-language status without exposing provider errors.
 
@@ -138,7 +199,10 @@ Reviewers should describe what changed in composition, medium, movement or inter
 
 Should the daily boundary follow local time? Should visitors get a deliberate way to start over creatively? Would trusted local libraries or curated media improve the art enough to justify a larger execution surface? Use the pilot results to decide.
 
-## 6. Acceptance and release checklist
+</details>
+
+<details>
+<summary>6. Acceptance and release checklist</summary>
 
 Use a controllable clock, two isolated browser profiles and a recorded test generator for repeatable checks. Confirm the creative workflow separately with live Gemini. These are planned tests.
 
@@ -148,7 +212,7 @@ Use a controllable clock, two isolated browser profiles and a recorded test gene
 
 **T02 · Cache and restart.** Refresh ten times, restart Python, disconnect Gemini and reload. Compare the saved digest and confirm zero further calls. Change the registered prompt and confirm the previous revision is ineligible. (C1–C2)
 
-**T03 · Failure recovery.** Inject truncated HTML, an external fetch, a stalled script, a timeout and an interrupted write. Verify rejection, retry limits and preservation of the prior file. Test a failed and a successful operator replacement. (C5–C6, S1–S4, O1–O3)
+**T03 · Failure recovery.** Inject truncated HTML, an external fetch, a stalled script, a timeout and an interrupted write. Verify one automatic regeneration after failed validation. Fail twice and confirm no third call or change to the prior file or note. Test a failed and a successful operator replacement. (C5–C6, S1–S4, O1–O3)
 
 **T04 · Host usability.** Check desktop and narrow mobile layouts, keyboard controls, reduced motion and disabled JavaScript. Confirm the parent remains usable and the frame cannot read its cookies or alter its navigation. (V3–V4, S1)
 
@@ -161,3 +225,5 @@ Use a controllable clock, two isolated browser profiles and a recorded test gene
 **T07 · Memory.** Inspect model inputs for first, subsequent and failed editions. Test notes of 99 and 100 tokens and counting failure. Verify no source history, private IDs or accumulated notes enter the next request. (G4–G6, P2)
 
 **T08 · Pilot sign-off.** Run the warm-cache benchmark, verify the daily cap across restart and complete the ten-work creative review. Record failures and open decisions before expanding to multiple components or public access. (O1–O4)
+
+</details>
