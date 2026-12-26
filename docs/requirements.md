@@ -1,6 +1,6 @@
 # LivingDOM — Product requirements
 
-[System design](system-design.md) · Draft 0.3 · Private pilot
+[System design](system-design.md) · [Sandbox](validator.md) · [Scale tests](capacity.md) · Draft 0.4
 
 One HTML component gives each visitor a daily artwork. Refreshing reuses the saved HTML.
 
@@ -39,7 +39,7 @@ Only the latest note goes forward. Previous HTML, CSS and JavaScript stay out of
 1. **One working component** — generate, validate, save and replay an artwork.
 2. **Personal daily editions** — add opt-in profiles, shared fallback and short creative memory.
 
-The pilot runs on one host. Full-page generation, accounts, public sharing, distributed workers and CDN delivery are outside the MVP.
+3. **Distributed delivery** — design for one million daily active visitors, replicated caches, multiple generators and prewarmed validation pools.
 
 ## Requirements and acceptance tests
 
@@ -50,7 +50,7 @@ The pilot runs on one host. Full-page generation, accounts, public sharing, dist
 
 **For authors.** A single HTML element should be enough to reserve space, describe an idea and provide a fallback. The author keeps control of the surrounding page. Gemini chooses the composition, medium, motion and interaction inside the element.
 
-**For operators.** One Python process and local persistent storage should suffice for a private demo. Returning visitors should still see their saved work when Gemini is offline. A TypeScript runtime loads it in the browser.
+**For operators.** Serve saved editions across regions when Gemini is unavailable. Scale delivery, generation and validation independently.
 
 </details>
 
@@ -66,7 +66,7 @@ The pilot runs on one host. Full-page generation, accounts, public sharing, dist
 <details>
 <summary>Scope and decision status</summary>
 
-The requirements below describe the proposed MVP. Items marked “proposed” are reviewable defaults. The project does not yet need a custom compiler, full-page generation, accounts, public sharing, multiple workers or a CDN. Hosting and detailed system design come later.
+The target is distributed operation. Full-page generation and public sharing remain outside the MVP. Proposed defaults require benchmarking.
 
 </details>
 
@@ -135,13 +135,15 @@ The example below proposes the public syntax. The developer loads the compiled r
 
 **C1 · Resolve the edition.** Use the visitor or shared scope, component ID, definition revision and calendar date. Proposed default is UTC, evaluated at request time. A prompt or asset change creates a new revision. An existing tab keeps its loaded work. A later visit uses the new definition.
 
+**Cache lifetime.** Shared and private editions expire at the end of a 24-hour UTC window. Use an opaque first-party profile ID for private keys. Never use IP addresses.
+
 **C2 · Separate storage from display.** Python owns the durable HTML files and a lookup index. TypeScript asks for the current edition and embeds its file. A cache hit requires no model call, compilation or reconstruction of the HTML. Browser caching is optional. Clearing the server’s in-memory cache must preserve saved editions.
 
 ### Resolution rules in priority order
 
 **1. Check access and eligibility.** Resolve identity on the server. Reject unknown components and unauthorized files. Never fall back across visitors, revoked permissions, incompatible security policies or changed definitions.
 
-**2. Return a valid hit.** Confirm the indexed file exists and matches its recorded digest. Serve its exact bytes. Quarantine a missing or damaged entry and treat it as a miss.
+**2. Return a valid hit.** Restore missing cache entries from durable storage. Verify the exact digest. Quarantine corruption and coordinate repair. Cache eviction alone never triggers Gemini.
 
 **3. Join ongoing work.** If generation for this edition is underway, reuse that job. Concurrent tabs must share the outcome. A browser disconnect must not publish an incomplete file.
 
@@ -170,7 +172,7 @@ The example below proposes the public syntax. The developer loads the compiled r
 
 **S2 · Restrict delivery.** Authorize each private artifact request independently. Prevent public caching of personalized responses. Use restrictive content and permissions policies, inline resources and no external dependencies for the demo. Keep API keys on the server. Never execute generated code directly in Python.
 
-**S3 · Check before release.** Reject malformed, oversized or incomplete files. Smoke-test in a disposable browser with network egress blocked and resource limits. Check startup, visible output, resizing, runtime errors and prohibited actions. Reject failures and retain the last eligible work.
+**S3 · Check before release.** Reject malformed, oversized or incomplete files. Lease one prewarmed single-use microVM per candidate. Smoke-test in a disposable browser with network egress blocked and resource limits. Check startup, visible output, resizing, runtime errors and prohibited actions. Reject failures and retain the last eligible work.
 
 **S4 · Recognize limits.** Browser sandboxing alone cannot guarantee CPU limits or prevent every navigation channel. Keep the demo private until independent isolation, abuse and content reviews establish acceptable public-use safeguards. Never embed secrets in the artwork.
 
@@ -179,15 +181,15 @@ The example below proposes the public syntax. The developer loads the compiled r
 <details>
 <summary>5. Operations and evaluation</summary>
 
-### Proposed limits for a single-host demo
+### Distributed operating limits
 
-**O1 · Bound cost.** Allow one active generation at a time. Set a configurable daily cap, initially 25 model attempts across the demo, including manual calls and failures. Check it before dispatch. Reserve capacity atomically and persist usage across restarts. At the cap, serve eligible saved work or fallback.
+**O1 · Bound cost.** Enforce shared model request, token and spend limits across every worker. Reserve shared capacity. Count manual calls and retries. Serve fallbacks at the cap.
 
 **O2 · Bound waiting.** Allow 60 seconds for generation, 10 seconds for validation and 2 MiB per file. After failed validation, automatically regenerate once after five minutes if still eligible. Timeouts and provider errors share that retry allowance. Never retry on every refresh.
 
 **O3 · Observe outcomes.** Record cache hits, misses, joined requests, latency, token use, errors by category, fallback use and stored bytes. Keep private source, notes, request bodies and access credentials out of logs. Show visitors a plain-language status without exposing provider errors.
 
-**O4 · Measure delivery.** Proposed target is a 95th-percentile response time below 200 ms for 100 sequential warm requests on the demo host, measured at the server through the first byte. Separately record first-generation time and browser render time. Report model usage per successful edition.
+**O4 · Measure delivery.** Verify p95 warm resolution under 200 ms and p95 ready sandbox checkout under 100 ms at modeled peak. Report browser display time, queue delays, generation time and cost separately.
 
 ### Review the art as well as the system
 
@@ -224,6 +226,6 @@ Use a controllable clock, two isolated browser profiles and a recorded test gene
 
 **T07 · Memory.** Inspect model inputs for first, subsequent and failed editions. Test notes of 99 and 100 tokens and counting failure. Verify no source history, private IDs or accumulated notes enter the next request. (G4–G6, P2)
 
-**T08 · Pilot sign-off.** Run the warm-cache benchmark, verify the daily cap across restart and complete the ten-work creative review. Record failures and open decisions before expanding to multiple components or public access. (O1–O4)
+**T08 · Scale review.** Run the creative pilot and [distributed failure tests](capacity.md). Verify budget enforcement across restarts and zero stale publications. (O1–O4)
 
 </details>
