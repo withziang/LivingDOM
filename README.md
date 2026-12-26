@@ -15,3 +15,5 @@ The goal is one HTML component that generates personalized art with AI once a da
 ```
 
 [Requirements](docs/requirements.md) · [System design](docs/system-design.md)
+
+*LivingDOM is developed and documented with AI assistance.*
