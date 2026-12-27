@@ -2,7 +2,9 @@
 
 [Requirements](requirements.md) · [Sandbox validator](validator.md) · [Capacity and failure tests](capacity.md)
 
-**Draft 0.4 · Design target of one million daily active visitors.** These are proposed interfaces and sizing assumptions. No production benchmark has been run.
+**Draft 0.5 · Design target of one million daily active visitors.** These are proposed interfaces and sizing assumptions. No production benchmark has been run.
+
+LivingDOM owns the page and assembles the creative brief on the server. A component ID identifies an internal artwork slot. [Embeds and reactive prompts](future-plans.md) are separate proposals.
 
 ## What triggers generation?
 
@@ -29,7 +31,7 @@ flowchart TD
 flowchart TD
     A[Personal request] --> J[Job builder]
     B[Daily scheduler] -->|Shared only| J
-    C[Registered prompt and assets] --> J
+    C[Site art direction and assets] --> J
     D[Permitted context] --> J
     E[Latest note under 100 tokens] --> J
     J --> T[Commit job and pending event together]
@@ -114,7 +116,7 @@ The queue carries a complete creative snapshot. Only the input object and truste
   "guard": {"epoch": 2, "policy": "p3", "expectedVersion": null},
   "modelConfig": "art-v1",
   "input": {
-    "prompt": "Invent a tide that responds to touch.",
+    "prompt": "Invent an interactive artwork. Choose its subject and medium.",
     "day": "2026-06-02", "seed": "e781",
     "context": {"color": "indigo"},
     "memory": "A silver ocean knots into threads at a touch."
@@ -122,7 +124,7 @@ The queue carries a complete creative snapshot. Only the input object and truste
 }
 ```
 
-1. **Register.** An author-controlled HTML parser checks component IDs, prompts and renewal policy. Hash the canonical definition, asset digests and contract version. Ignore browser-supplied prompts or cache keys.
+1. **Configure.** Version the site’s creative instructions, asset digests and renewal policy together. The browser requests an internal artwork ID. It cannot supply prompts or cache keys.
 2. **Snapshot.** Read current revision, scope, consent epoch and latest published note consistently. Shared work uses public context and shared memory only. Validate the note against the configured tokenizer before dispatch. Omit invalid notes. Never forward previous source.
 3. **Enqueue.** A serializable FoundationDB transaction reads the deterministic edition key and creates one active job plus an outbox event if absent. An outbox relay publishes to replicated JetStream and records the acknowledgement. Replay is safe because consumers claim by job, stage and attempt.
 4. **Dispatch.** Separate shared and personal subjects reserve capacity for shared work. A global limiter allocates bounded request, token and spend allowances to worker groups. Charge every provider dispatch, including uncertain outcomes. Pause on throttling and respect provider cooldown. One API key does not establish concurrency.

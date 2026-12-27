@@ -1,19 +1,9 @@
 # LivingDOM
 
-## Developer experience
+*A website that reinvents itself.*
 
-The goal is one HTML component that generates personalized art with AI once a day and serves the saved artwork on repeat visits.
+LivingDOM is an experimental art project. Each day, AI creates an interactive artwork. Opt in to a personal edition, and tomorrow’s work can pick up a thread from today’s.
 
-```html
-<script type="module" src="/livingdom.js"></script>
-
-<living-dom
-  id="artwork"
-  regenerate="daily"
-  prompt="Create something extraordinary. Surprise me."
-></living-dom>
-```
-
-[Requirements](docs/requirements.md) · [System design](docs/system-design.md)
+[Requirements](docs/requirements.md) · [System design](docs/system-design.md) · [Future plans](docs/future-plans.md)
 
 *LivingDOM is developed and documented with AI assistance.*

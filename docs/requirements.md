@@ -1,8 +1,8 @@
 # LivingDOM — Product requirements
 
-[System design](system-design.md) · [Sandbox](validator.md) · [Scale tests](capacity.md) · Draft 0.4
+[System design](system-design.md) · [Sandbox](validator.md) · [Scale tests](capacity.md) · Draft 0.5
 
-One HTML component gives each visitor a daily artwork. Refreshing reuses the saved HTML.
+LivingDOM is a standalone art website. Visitors open it and explore today’s work without writing a prompt. Refreshing replays the saved artwork. [Developer integrations](future-plans.md) are future experiments.
 
 ## Which artwork appears?
 
@@ -36,7 +36,7 @@ Only the latest note goes forward. Previous HTML, CSS and JavaScript stay out of
 
 ## Milestones
 
-1. **One working component** — generate, validate, save and replay an artwork.
+1. **One interactive artwork** — generate, validate, save and replay an artwork.
 2. **Personal daily editions** — add opt-in profiles, shared fallback and short creative memory.
 
 3. **Distributed delivery** — design for one million daily active visitors, replicated caches, multiple generators and prewarmed validation pools.
@@ -48,7 +48,7 @@ Only the latest note goes forward. Previous HTML, CSS and JavaScript stay out of
 
 **For visitors.** A work can feel personal and surprising while remaining familiar on refresh. The same code can move differently each time it runs. We preserve the work, without freezing a particular frame or saving every interaction.
 
-**For authors.** A single HTML element should be enough to reserve space, describe an idea and provide a fallback. The author keeps control of the surrounding page. Gemini chooses the composition, medium, motion and interaction inside the element.
+**For the artist.** Gemini chooses the subject, composition, motion and interaction. LivingDOM provides a creative brief and keeps playback controls outside the artwork.
 
 **For operators.** Serve saved editions across regions when Gemini is unavailable. Scale delivery, generation and validation independently.
 
@@ -57,7 +57,7 @@ Only the latest note goes forward. Previous HTML, CSS and JavaScript stay out of
 <details>
 <summary>Two milestones</summary>
 
-**M1 · One working component.** Generate one shared artwork from an author’s prompt, check it, save it as HTML and embed it safely. Prove that a reload and a server restart both reuse the saved file. Let the operator request a replacement.
+**M1 · One interactive artwork.** Generate one shared artwork from LivingDOM’s daily creative brief, check it, save it as HTML and embed it safely. Prove that a reload and a server restart both reuse the saved file. Let the operator request a replacement.
 
 **M2 · A personal daily edition.** Add anonymous first-party identity, optional preferences, daily renewal and a rolling theme note under 100 tokens. Demonstrate two visitors over several simulated days. M1 and M2 together define the MVP.
 
@@ -71,23 +71,11 @@ The target is distributed operation. Full-page generation and public sharing rem
 </details>
 
 <details>
-<summary>1. Authoring and visitor experience</summary>
+<summary>1. The daily artwork and visitor experience</summary>
 
-### A minimal page integration
+**A1 · Compose the brief.** LivingDOM builds each generation request on the server from the date, a variation seed, allowed context and an optional theme note. The website provides no prompt field.
 
-The example below proposes the public syntax. The developer loads the compiled runtime once and places a custom element in an ordinary HTML page.
-
-```html
-<script type="module" src="/livingdom.js"></script>
-<living-dom id="tide" regenerate="daily"
-    prompt="Invent a tide that responds to touch.">
-  <p>The tide is out. Please come back soon.</p>
-</living-dom>
-```
-
-**A1 · Register the prompt.** An author-controlled setup step reads the element and registers its ID, prompt and renewal policy with Python. The browser requests the registered ID. Editing a live page in developer tools cannot change the server prompt or trigger arbitrary paid requests. Prompts in HTML are public.
-
-**A2 · Fail locally.** Missing or duplicate IDs, empty prompts and unknown policies produce an author-facing diagnostic. Invalid elements keep their fallback and incur no generation cost. The rest of the page remains usable.
+**A2 · Preserve the experience.** If the internal artwork configuration is missing or invalid, keep the bundled illustration visible and skip generation.
 
 ### What a visitor sees
 
@@ -106,7 +94,7 @@ The example below proposes the public syntax. The developer loads the compiled r
 
 ### What Gemini receives
 
-**G1 · Creative brief.** Send the registered prompt, the edition date, a fresh random seed, available display capabilities and any permitted preferences. Include the previous theme note if available. A seed encourages variation without promising deterministic output. Use fresh generation settings that allow variation.
+**G1 · Creative brief.** Send the site’s artistic instructions, the edition date, a fresh random seed, available display capabilities and any permitted preferences. Include the previous theme note if available. A seed encourages variation without promising deterministic output. Use fresh generation settings that allow variation.
 
 **G2 · Open medium.** Gemini writes the component’s HTML, CSS and JavaScript. It may invent a technique, combine browser APIs, draw with SVG, animate a canvas or write shaders. Do not require a preset catalog, palette, layout or scene schema. Require the work to fit its frame and operate within the execution limits in section 4.
 
@@ -133,7 +121,7 @@ The example below proposes the public syntax. The developer loads the compiled r
 
 ### What counts as the same work
 
-**C1 · Resolve the edition.** Use the visitor or shared scope, component ID, definition revision and calendar date. Proposed default is UTC, evaluated at request time. A prompt or asset change creates a new revision. An existing tab keeps its loaded work. A later visit uses the new definition.
+**C1 · Resolve the edition.** Use the visitor or shared scope, component ID, definition revision and calendar date. Proposed default is UTC, evaluated at request time. A change to site instructions or assets creates a new revision. An existing tab keeps its loaded work. A later visit uses the new definition.
 
 **Cache lifetime.** Shared and private editions expire at the end of a 24-hour UTC window. Use an opaque first-party profile ID for private keys. Never use IP addresses.
 
@@ -193,7 +181,7 @@ The example below proposes the public syntax. The developer loads the compiled r
 
 ### Review the art as well as the system
 
-Run two consenting test profiles across five simulated days with the same author prompt. Give one visitor an optional color preference. Save review screenshots and notes locally with permission. Compare consecutive works and same-day pairs.
+Run two consenting test profiles across five simulated days with the same artistic instructions. Give one visitor an optional color preference. Save review screenshots and notes locally with permission. Compare consecutive works and same-day pairs.
 
 Reviewers should describe what changed in composition, medium, movement or interaction, whether the hint carried forward and which works felt repetitive. Record exact source duplicates separately. A surprising departure is a valid outcome. Token counts and file differences alone cannot establish creative variety.
 
@@ -208,11 +196,11 @@ Should the daily boundary follow local time? Should visitors get a deliberate wa
 
 Use a controllable clock, two isolated browser profiles and a recorded test generator for repeatable checks. Confirm the creative workflow separately with live Gemini. These are planned tests.
 
-### M1 · One working component
+### M1 · One interactive artwork
 
-**T01 · First load.** Register the sample element. Verify a visible interactive work appears without reload and a complete HTML file survives on disk. An unknown ID shows fallback with zero calls. (A1–A2, V1, G1–G3)
+**T01 · First load.** Open the homepage without supplying a prompt. Verify a visible interactive work appears without reload and a complete HTML file survives on disk. An unknown ID shows fallback with zero calls. (A1–A2, V1, G1–G3)
 
-**T02 · Cache and restart.** Refresh ten times, restart Python, disconnect Gemini and reload. Compare the saved digest and confirm zero further calls. Change the registered prompt and confirm the previous revision is ineligible. (C1–C2)
+**T02 · Cache and restart.** Refresh ten times, restart Python, disconnect Gemini and reload. Compare the saved digest and confirm zero further calls. Change the site’s artistic instructions and confirm the previous revision is ineligible. (C1–C2)
 
 **T03 · Failure recovery.** Inject truncated HTML, an external fetch, a stalled script, a timeout and an interrupted write. Verify one automatic regeneration after failed validation. Fail twice and confirm no third call or change to the prior file or note. Test a failed and a successful operator replacement. (C5–C6, S1–S4, O1–O3)
 
