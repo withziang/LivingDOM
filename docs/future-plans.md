@@ -61,6 +61,6 @@ sequenceDiagram
 
 - **When to run.** Wait for a nonempty value. Collapse rapid changes, ignore repeats and keep the current artwork visible. If rain finishes after sunshine, discard the rain response.
 - **What to cache.** Scope results by site, audience, policy revision and a digest of the settled prompt and permitted context. Bound versions and spending per site. The daily website keeps its own cache policy.
-- **Where Gemini runs.** A direct browser-to-Gemini call is worth comparing for a local prototype. For a public embed, let the browser trigger a server request. Keep provider keys off the page, enforce quotas and pass generated code through the [validator](validator.md). Never send raw cookies or inject returned HTML into the host DOM.
+- **Where Gemini runs.** The browser would request work from a controlled backend. Keep provider keys on the server, enforce quotas and pass generated code through the [validator](validator.md). Never send raw cookies or inject returned HTML into the host DOM.
 
 **First experiment** — Compare a daily embed with a forecast-driven one. Measure time to first artwork, calls per session and whether visitors find mid-session changes disruptive.

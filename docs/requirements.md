@@ -1,6 +1,6 @@
 # LivingDOM — Product requirements
 
-[System design](system-design.md) · [Sandbox](validator.md) · [Scale tests](capacity.md) · Draft 0.5
+[System design](system-design.md) · [Sandbox](validator.md) · [Scale tests](capacity.md) · Draft 0.6
 
 LivingDOM is a standalone art website. Visitors open it and explore today’s work without writing a prompt. Refreshing replays the saved artwork. [Developer integrations](future-plans.md) are future experiments.
 
@@ -18,7 +18,7 @@ flowchart TD
     G --> H[Show eligible older art or bundled fallback]
 ```
 
-When the requested edition is ready, the runtime replaces the fallback without a refresh.
+The page shows available art immediately. Once the requested edition passes validation and loads, it replaces the fallback unless playback is stopped. Requests for the same edition share a job.
 
 ## What carries over to tomorrow?
 
@@ -38,7 +38,6 @@ Only the latest AI-written description of the artwork carries over. Visitor inte
 
 1. **One interactive artwork** — generate, validate, save and replay an artwork.
 2. **Personal daily editions** — add opt-in profiles, shared fallback and short creative memory.
-
 3. **Distributed delivery** — design for one million daily active visitors, replicated caches, multiple generators and prewarmed validation pools.
 
 ## Requirements and acceptance tests
@@ -55,16 +54,13 @@ Only the latest AI-written description of the artwork carries over. Visitor inte
 </details>
 
 <details>
-<summary>Two milestones</summary>
+<summary>Milestones and release scope</summary>
 
 **M1 · One interactive artwork.** Generate one shared artwork from LivingDOM’s daily creative brief, check it, save it as HTML and embed it safely. Prove that a reload and a server restart both reuse the saved file. Let the operator request a replacement.
 
 **M2 · A personal daily edition.** Add anonymous first-party identity, optional preferences, daily renewal and a rolling theme note under 100 tokens. Demonstrate two visitors over several simulated days. M1 and M2 together define the MVP.
 
-</details>
-
-<details>
-<summary>Scope and decision status</summary>
+**M3 · Distributed delivery.** Use the distributed design from the start. Verify throughput, isolation and recovery at the modeled peak before claiming support for one million daily visitors.
 
 The target is distributed operation. Full-page generation and public sharing remain outside the MVP. Proposed defaults require benchmarking.
 
@@ -79,7 +75,7 @@ The target is distributed operation. Full-page generation and public sharing rem
 
 ### What a visitor sees
 
-**V1 · First visit.** Reserve space and show today’s shared artwork immediately while a private job runs. If no eligible cached work exists, show bundled art. Swap in validated personal art automatically without reloading.
+**V1 · First visit.** Reserve space and show today’s shared artwork immediately while an opted-in visitor’s private job runs. For anonymous visits the shared artwork is the final edition. If no eligible cached work exists, show bundled art. Swap in validated personal art automatically without reloading.
 
 **V2 · Return visit.** Prefer today’s private work, then today’s shared edition, then an eligible prior private or shared edition. Label earlier editions. Never switch solely because midnight passed.
 
@@ -94,7 +90,7 @@ The target is distributed operation. Full-page generation and public sharing rem
 
 ### What Gemini receives
 
-**G1 · Creative brief.** Send the site’s artistic instructions, the edition date, a fresh random seed, available display capabilities and any permitted preferences. Include the previous theme note if available. A seed encourages variation without promising deterministic output. Use fresh generation settings that allow variation.
+**G1 · Creative brief.** Send the site’s artistic instructions, the edition date, a fresh random seed, available display capabilities and any permitted preferences. Include the previous theme note if available. A seed encourages variation without promising deterministic output.
 
 **G2 · Open medium.** Gemini writes the component’s HTML, CSS and JavaScript. It may invent a technique, combine browser APIs, draw with SVG, animate a canvas or write shaders. Do not require a preset catalog, palette, layout or scene schema. Require the work to fit its frame and operate within the execution limits in section 4.
 
@@ -102,7 +98,7 @@ The target is distributed operation. Full-page generation and public sharing rem
 
 ### How tomorrow remembers today
 
-**G4 · Keep one note.** Only the last published plain-text note may represent prior art in a model request. Exclude raw HTML, CSS, JavaScript, images, logs and transcripts. Keep shared and private notes separate. Replace the note at publication.
+**G4 · Keep one note.** Only the last published plain-text note may represent prior art in a model request. Exclude raw HTML, CSS, JavaScript, images, logs and transcripts. Keep shared and private notes separate. Replace the note when a version becomes active. If its note is invalid, clear the previous note. A staged future edition cannot change today’s memory.
 
 **G5 · Enforce the budget.** Limit the entire prior-art note to 99 tokens using the selected Gemini model’s token counting method. Shorten at a sentence boundary and recheck if needed. Omit the note if counting fails or no safe sentence fits. The budget applies only to creative memory.
 
@@ -121,25 +117,25 @@ The target is distributed operation. Full-page generation and public sharing rem
 
 ### What counts as the same work
 
-**C1 · Resolve the edition.** Use the visitor or shared scope, component ID, definition revision and calendar date. Proposed default is UTC, evaluated at request time. A change to site instructions or assets creates a new revision. An existing tab keeps its loaded work. A later visit uses the new definition.
+**C1 · Resolve the edition.** Use the site ID, audience scope (private profile or shared), component ID, definition revision and calendar date. Proposed default is UTC, evaluated at request time. A change to site instructions or assets creates a new revision. An existing tab keeps its loaded work. A later visit uses the new definition.
 
 **Cache lifetime.** Shared and private editions expire at the end of a 24-hour UTC window. Use an opaque first-party profile ID for private keys. Never use IP addresses.
 
-**C2 · Separate storage from display.** Python owns the durable HTML files and a lookup index. TypeScript asks for the current edition and embeds its file. A cache hit requires no model call, compilation or reconstruction of the HTML. Browser caching is optional. Clearing the server’s in-memory cache must preserve saved editions.
+**C2 · Separate storage from display.** Python owns the durable HTML files and a lookup index. TypeScript asks for the current edition and embeds its file. A cache hit requires no model call, compilation or reconstruction of the HTML. Private browser responses use `private, no-store`. Only the authorized delivery layer can cache private bytes. Clearing the server’s in-memory cache must preserve saved editions.
 
 ### Resolution rules in priority order
 
-**1. Check access and eligibility.** Resolve identity on the server. Reject unknown components and unauthorized files. Never fall back across visitors, revoked permissions, incompatible security policies or changed definitions.
+**C3 · Check access and eligibility.** Resolve identity on the server. Reject unknown components and unauthorized files. Never fall back across visitors, revoked permissions, incompatible security policies or changed definitions.
 
-**2. Return a valid hit.** Restore missing cache entries from durable storage. Verify the exact digest. Quarantine corruption and coordinate repair. Cache eviction alone never triggers Gemini.
+**C4 · Return a valid hit.** Restore missing cache entries from durable storage. Verify the exact digest. Quarantine corruption and coordinate repair. Cache eviction alone never triggers Gemini.
 
-**3. Join ongoing work.** If generation for this edition is underway, reuse that job. Concurrent tabs must share the outcome. A browser disconnect must not publish an incomplete file.
+**C5 · Join ongoing work.** If generation for this edition is underway, reuse that job. Concurrent tabs must share the outcome. A browser disconnect must not publish an incomplete file.
 
-**4. Generate on demand.** Warm one shared work daily. On a personal miss, queue a snapshot of prompt, allowed context, note and target. Validate before publishing to that target. Skip missed days and prevent older jobs from overwriting newer memory.
+**C6 · Generate on demand.** Warm one shared work daily. On a personal miss, queue a snapshot of prompt, allowed context, note and target. Validate before publishing to that target. Skip missed days and prevent older jobs from overwriting newer memory.
 
-**5. Publish together.** Stage the file, then commit its reference and note together. Record the revision, edition, generation time, model, digest, validation status and usage. Preserve the prior eligible file until replacement succeeds. Recover safely after interrupted writes.
+**C7 · Publish together.** Stage the file, then commit its reference and note together. Record the revision, edition, generation time, model, digest, validation status and usage. Preserve the prior eligible file until replacement succeeds. Recover safely after interrupted writes.
 
-**6. Handle forced replacement.** An authenticated operator may regenerate a current edition for testing. Assign a new version, keep the old file available during validation and switch only on success. Ordinary refreshes never force a replacement.
+**C8 · Handle forced replacement.** An authenticated operator may regenerate a current edition for testing. Assign a new version, keep the old file available during validation and switch only on success. Ordinary refreshes never force a replacement.
 
 </details>
 
@@ -152,7 +148,7 @@ The target is distributed operation. Full-page generation and public sharing rem
 
 **P2 · Minimal inputs.** Start with an optional color preference. Explain what goes to Gemini before enabling personalization. Keep cookies, identifiers, IP addresses and raw browsing activity out of model inputs and creative notes. Do not rely on third-party cookies or infer sensitive attributes.
 
-**P3 · Reset and retention.** Provide a reset that revokes access, clears the cookie, deletes associated files and notes, and prevents in-flight work from restoring them. Proposed retention is two successful editions per component and deletion after 30 inactive days. Apply preference changes on the next edition unless permission is withdrawn, which takes effect immediately.
+**P3 · Reset and retention.** Provide a reset that revokes access, clears the cookie, deletes associated files and notes, and prevents in-flight work from restoring them. Retain two published versions per scope and component plus any staged next-day shared version. Delete private profiles and their data after 30 inactive days. Apply preference changes on the next edition unless permission is withdrawn, which takes effect immediately.
 
 ### Creative freedom inside a restricted frame
 
@@ -160,7 +156,7 @@ The target is distributed operation. Full-page generation and public sharing rem
 
 **S2 · Restrict delivery.** Authorize each private artifact request independently. Prevent public caching of personalized responses. Use restrictive content and permissions policies, inline resources and no external dependencies for the demo. Keep API keys on the server. Never execute generated code directly in Python.
 
-**S3 · Check before release.** Reject malformed, oversized or incomplete files. Lease one prewarmed single-use microVM per candidate. Smoke-test in a disposable browser with network egress blocked and resource limits. Check startup, visible output, resizing, runtime errors and prohibited actions. Reject failures and retain the last eligible work.
+**S3 · Check before release.** Reject malformed, oversized or incomplete files. Lease a fresh prewarmed single-use microVM for each browser test attempt. Smoke-test in a disposable browser with network egress blocked and resource limits. Check startup, visible output, resizing, runtime errors and prohibited actions. Reject failures and retain the last eligible work.
 
 **S4 · Recognize limits.** Browser sandboxing alone cannot guarantee CPU limits or prevent every navigation channel. Keep the demo private until independent isolation, abuse and content reviews establish acceptable public-use safeguards. Never embed secrets in the artwork.
 
@@ -173,7 +169,7 @@ The target is distributed operation. Full-page generation and public sharing rem
 
 **O1 · Bound cost.** Enforce shared model request, token and spend limits across every worker. Reserve shared capacity. Count manual calls and retries. Serve fallbacks at the cap.
 
-**O2 · Bound waiting.** Allow 60 seconds for generation, 10 seconds for validation and 2 MiB per file. After failed validation, automatically regenerate once after five minutes if still eligible. Timeouts and provider errors share that retry allowance. Never retry on every refresh.
+**O2 · Bound waiting.** Limit each generation to 60 seconds, each browser run to 10 seconds and each HTML file to 2 MiB. Candidate failures and transient model failures share one automatic regeneration after five minutes, subject to eligibility and provider cooldown. A validator outage permits one separate recheck of the same bytes. See [failure rules](validator.md).
 
 **O3 · Observe outcomes.** Record cache hits, misses, joined requests, latency, token use, errors by category, fallback use and stored bytes. Keep private source, notes, request bodies and access credentials out of logs. Show visitors a plain-language status without exposing provider errors.
 
@@ -198,11 +194,11 @@ Use a controllable clock, two isolated browser profiles and a recorded test gene
 
 ### M1 · One interactive artwork
 
-**T01 · First load.** Open the homepage without supplying a prompt. Verify a visible interactive work appears without reload and a complete HTML file survives on disk. An unknown ID shows fallback with zero calls. (A1–A2, V1, G1–G3)
+**T01 · First load.** Open the homepage without supplying a prompt. Verify a visible interactive work appears without reload and a complete HTML file survives in object storage. An unknown ID shows fallback with zero calls. (A1–A2, V1, G1–G3)
 
 **T02 · Cache and restart.** Refresh ten times, restart Python, disconnect Gemini and reload. Compare the saved digest and confirm zero further calls. Change the site’s artistic instructions and confirm the previous revision is ineligible. (C1–C2)
 
-**T03 · Failure recovery.** Inject truncated HTML, an external fetch, a stalled script, a timeout and an interrupted write. Verify one automatic regeneration after failed validation. Fail twice and confirm no third call or change to the prior file or note. Test a failed and a successful operator replacement. (C5–C6, S1–S4, O1–O3)
+**T03 · Failure recovery.** Inject truncated HTML, an external fetch, a stalled script, a timeout and an interrupted write. Verify one automatic regeneration after failed validation. Fail twice and confirm no third call or change to the prior file or note. Test a failed and a successful operator replacement. (C6–C8, S1–S4, O1–O3)
 
 **T04 · Host usability.** Check desktop and narrow mobile layouts, keyboard controls, reduced motion and disabled JavaScript. Confirm the parent remains usable and the frame cannot read its cookies or alter its navigation. (V3–V4, S1)
 
@@ -210,10 +206,14 @@ Use a controllable clock, two isolated browser profiles and a recorded test gene
 
 **T05 · Identity.** Confirm separate private editions for two profiles. A copied private file address must fail for the other profile. Test blocked cookies, reset during generation and expiry after inactivity. (P1–P3, S2)
 
-**T06 · Day change.** With the shared edition ready, open two tabs in one profile. Verify immediate shared art, one personal job and one new private version. Repeat with both caches empty and verify a bundled fallback and one shared job. (V2, C1–C5)
+**T06 · Day change.** With the shared edition ready, open two tabs in one profile. Verify immediate shared art, one personal job and one new private version. With no eligible editions in storage, verify bundled art and one job per missing scope. Separately evict only the caches and verify zero generation calls. (V2, C1–C7)
 
 **T07 · Memory.** Inspect model inputs for first, subsequent and failed editions. Test notes of 99 and 100 tokens and counting failure. Verify no source history, private IDs or accumulated notes enter the next request. (G4–G6, P2)
 
-**T08 · Scale review.** Run the creative pilot and [distributed failure tests](capacity.md). Verify budget enforcement across restarts and zero stale publications. (O1–O4)
+**T08 · Creative review.** Run the ten-work pilot and record how the works vary. Confirm that interaction data never enters the next brief. (G1–G6)
+
+### M3 · Distributed delivery
+
+**T09 · Scale review.** Run [distributed failure tests](capacity.md). Verify budget enforcement across restarts and zero stale publications. (O1–O4)
 
 </details>

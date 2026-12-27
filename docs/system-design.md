@@ -2,9 +2,11 @@
 
 [Requirements](requirements.md) · [Sandbox validator](validator.md) · [Capacity and failure tests](capacity.md)
 
-**Draft 0.5 · Design target of one million daily active visitors.** These are proposed interfaces and sizing assumptions. No production benchmark has been run.
+**Draft 0.6 · Design target of one million daily active visitors.** These are proposed interfaces and sizing assumptions. No production benchmark has been run.
 
 **Backend-driven generation.** The server builds the creative brief, calls Gemini, validates the result and caches the approved HTML for the day. The browser renders the artwork and handles interactions locally. Only the server decides when to generate a new edition.
+
+[Architecture overview](architecture.png) · [Future experiments](future-plans.md)
 
 ## What triggers generation?
 
@@ -18,12 +20,12 @@ flowchart TD
     E -->|Miss| G[Fetch immutable file from object storage]
     G --> F
     C -->|Miss| H[Resolve fallback and create or join job]
-    H --> I[Show shared daily art or local fallback]
+    H --> I[Show shared, older or bundled art]
     H --> J[Background generation]
     J -->|Published| D
 ```
 
-**Only an edition miss starts generation.** If a regional cache disappears, the resolver reads the durable index. If storage is temporarily unreachable, serve a fallback and investigate before regenerating.
+**A visit starts a job only for a missing edition.** The scheduler can also prepare shared art, and an operator can explicitly replace a version. If a regional cache disappears, the resolver reads the durable index. If storage is temporarily unreachable, serve a fallback and investigate before regenerating.
 
 ## What goes into the queue?
 
@@ -43,13 +45,15 @@ flowchart TD
     V --> P[Ready sandbox pool]
     P -->|Pass| U[Publisher]
     P -->|Rejected| R{Retry available?}
-    R -->|Once after cooldown| Q
+    R -->|Once after cooldown| T
     R -->|Exhausted| K[Keep fallback and previous note]
     U --> O[Immutable object storage]
     O --> F[Commit edition pointer and note]
 ```
 
-The scheduler builds tomorrow’s shared edition ahead of midnight. Personal editions are created on demand. Each stage can scale independently.
+The scheduler builds tomorrow’s shared edition ahead of midnight. Personal editions are created on demand.
+
+One eligible retry generates **fresh HTML** after five minutes. Both attempts count toward the daily budget. Terminal jobs block automatic resubmission for that edition. [Validator infrastructure failures](validator.md) have a separate retry policy.
 
 ## Cache and identity
 
@@ -71,7 +75,7 @@ Use a server-issued random profile ID after opt-in. A first-party session cookie
 <summary>Expiration, replication and invalidation</summary>
 
 - Both editions use a 24-hour UTC window. A file published at 18:00 has six hours of current-day eligibility. Cache fills inherit the absolute deadline. Refreshes never extend it. A rolling 24-hour period would be a different product rule.
-- Prepare shared work at 23:45 UTC with a next-day activation time. Hold future editions out of current lookups and memory until activation. Reconcile missing shared jobs at startup and rollover. Never prebuild every private edition.
+- Prepare shared work at 23:45 UTC with a next-day activation time. Stage the future pointer and note together. At rollover, an idempotent activation transaction rechecks the date, revision and policy before making them current. A missed activation is repaired on the first lookup. Reconcile missing shared jobs at startup and rollover. Never prebuild every private edition.
 - On a personal miss, serve shared today, then an eligible prior personal or shared edition, then local art. A retained older version requires an explicit fallback authorization. Expiry never silently makes it today's edition.
 - Hash-partition Valkey across nodes with replicas in separate zones. Keep popular shared pointers locally for seconds and collapse simultaneous origin reads per key. Each CDN location fills independently through a regional shield. No full global replication of every visitor’s artwork.
 - Publication emits a monotonically increasing version event. Regional caches accept only newer revisions of a pointer. Delayed events cannot restore a revoked version because authorization checks authoritative state. Evict on reset and policy changes, purge the CDN and delete unreferenced objects. Enforce a maximum inactive profile lifetime of 30 days.
@@ -125,11 +129,11 @@ The queue carries a complete creative snapshot. Only the input object and truste
 ```
 
 1. **Configure.** Version the site’s creative instructions, asset digests and renewal policy together. The browser requests an internal artwork ID. It cannot supply prompts or cache keys.
-2. **Snapshot.** Read current revision, scope, consent epoch and latest published note consistently. Shared work uses public context and shared memory only. Validate the note against the configured tokenizer before dispatch. Omit invalid notes. Never forward previous source.
+2. **Snapshot.** Read current revision, scope, consent epoch and latest published note consistently. Shared work uses public context and shared memory only. Use a fixed capability baseline for shared editions. Keep profile identity and consent data outside the model input. Recheck consent and revision immediately before dispatch. Validate the note against the selected model’s tokenizer before dispatch. Omit invalid notes. Never forward previous source.
 3. **Enqueue.** A serializable FoundationDB transaction reads the deterministic edition key and creates one active job plus an outbox event if absent. An outbox relay publishes to replicated JetStream and records the acknowledgement. Replay is safe because consumers claim by job, stage and attempt.
 4. **Dispatch.** Separate shared and personal subjects reserve capacity for shared work. A global limiter allocates bounded request, token and spend allowances to worker groups. Charge every provider dispatch, including uncertain outcomes. Pause on throttling and respect provider cooldown. One API key does not establish concurrency.
 5. **Generate.** Decode a complete HTML document and optional plain-text note. Cap HTML at 2 MiB and model time at 60 seconds. Record usage. Stage bytes privately, then commit their digest and a validation event together. Validators receive a job reference and exact digest. Model credentials stay with generators.
-6. **Publish.** Verify the validator receipt, copy approved bytes to an immutable private key and verify the digest. In a short transaction compare the stage fence, lease, active definition, consent, policy, target day and prior version. Switch the edition pointer, note, status and change event together. A successful work with no valid note clears its memory. Sweep abandoned files after a grace period.
+6. **Publish.** Verify the validator receipt, copy approved bytes to an immutable private key and verify the digest. In a short transaction compare the stage fence, lease, active definition, consent, policy, target day and prior version. For the current day, switch the edition pointer, note, status and change event together. For tomorrow’s shared work, stage only. Reject expired targets. A successful work with no valid note clears its memory. Sweep abandoned files after a grace period.
 
 </details>
 
@@ -138,12 +142,13 @@ The queue carries a complete creative snapshot. Only the input object and truste
 
 Run stateless resolvers in multiple regions. Assign each profile to one authoritative, multi-zone FoundationDB cluster. Keep shared editions under a designated authority. Fail over writers only after fencing the old owner. During a partition, refuse unverifiable private access and use safe shared or local art. Never allow two independent regions to decide ownership.
 
-- **POST /v1/components/{id}/resolve** returns 200 with a grant or 202 with a job handle and optional fallback grant. Require same-origin requests and CSRF protection. Unknown IDs return 404.
+- **POST /v1/profile** records opt-in and an optional color. Set a random Secure, HttpOnly, SameSite cookie. Confirm it on a subsequent request before creating private work.
+- **POST /v1/components/{id}/resolve** returns 200 with a grant or 202 with a job handle and optional fallback grant. Require same-origin requests and CSRF protection. Unknown IDs return 404. For exhausted budgets or terminal failures, return the available fallback and a terminal status without creating another job.
 - **GET /v1/jobs/{id}** checks scope and returns pending, ready or terminal. Use jittered backoff, stop on removal, and prefer one server-sent event stream per active page at scale. Polling never creates jobs.
 - **POST /render** on the isolated art host consumes a 30-second one-use grant in the authoritative store. Verify parent origin, scope, epoch, version and policy before every private edge lookup, including hits. Keep raw grants out of logs and URLs. No direct origin access.
 - The edge gateway performs a separate internal cache lookup by authorized immutable key. Return private browser responses with `Cache-Control: private, no-store`. Never cache the grant or outer POST response. If the CDN cannot authorize before lookup, bypass private edge caching.
-- The runtime loads the new frame out of sight and checks the delivery receipt before switching. A stopped frame stays stopped. Honor reduced motion and preserve keyboard access.
-- **DELETE /v1/profile** increments the revocation epoch, invalidates grants, cancels pending jobs and starts durable deletion. Reject late completions. **POST /admin/components/{id}/replace** requires operator authorization and a unique request ID.
+- The parent submits the grant in a form POST targeting the hidden sandboxed frame. A same-origin **POST /v1/receipts/check** verifies the delivery result against the requesting session or anonymous request token. A receipt confirms delivery only. On timeout keep the fallback. **POST /v1/versions/{id}/grant** rechecks eligibility for replay without generating. A stopped frame stays stopped. Honor reduced motion and preserve keyboard access.
+- **DELETE /v1/profile** clears the session cookie, increments the revocation epoch, invalidates grants, cancels pending jobs and starts durable deletion. Remove queued private payloads and staged files as well as published versions and notes. Unload active frames in cooperating tabs. Already delivered bytes cannot be recalled. Reject late completions. **POST /admin/components/{id}/replace** requires operator authorization and a unique request ID.
 
 </details>
 

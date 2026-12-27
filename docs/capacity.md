@@ -2,7 +2,7 @@
 
 [System design](system-design.md) · [Sandbox validator](validator.md)
 
-**Planning scenario, not a benchmark.** One million daily active visitors, one component, five views per visitor, 10× peak traffic and one shared generation per day. Vary the fraction receiving a personal edition. Assume no retries in the baseline.
+**Planning estimates only.** One million daily active visitors, one component, five views per visitor, 10× peak traffic and one shared generation per day. Vary the fraction receiving a personal edition. The table counts private generations only, with no retries. Add the scheduled shared job separately.
 
 | Personal share | Private jobs/day | Peak jobs/s | Model calls in flight | Busy validators |
 |---|---:|---:|---:|---:|
@@ -10,7 +10,7 @@
 | 50% | 500,000 | 57.9 | 1,737 | 174 |
 | 100% | 1,000,000 | 115.7 | 3,473 | 348 |
 
-Divide daily jobs by 86,400 and multiply by ten. Multiply that unrounded peak by a **30-second mean model call** or **three-second mean validation**, rounding up. These are concurrent slots, not physical servers. Check actual Gemini project limits and spend before admission.
+Assume steady arrivals during the peak. Divide daily jobs by 86,400 and multiply by ten. Multiply that unrounded peak by a **30-second mean model call** or **three-second mean validation**, rounding up. These are mean concurrent slots rounded up. They exclude queueing headroom and host overhead. Check actual Gemini project limits and spend before admission.
 
 ## Where capacity goes
 
@@ -24,11 +24,11 @@ Divide daily jobs by 86,400 and multiply by ten. Multiply that unrounded peak by
 | Delivery | Five million 256 KiB transfers ≈ 1.19 TiB/day before compression or fallback swaps |
 | Provider | About 6,945 peak generation requests/minute before retries or token counting |
 
-With a 5% regeneration rate, multiply the generation load by 1.05. At 100% personalization, every $0.001 per attempt costs about $1,050/day including retries. This is a sensitivity calculation, not a Gemini quote. If quota falls short, keep shared art available and cap personal admissions.
+With a 5% regeneration rate, multiply the generation load by 1.05. At 100% personalization, every $0.001 per attempt costs about $1,050/day including retries. This example uses a hypothetical unit price. If quota falls short, keep shared art available and cap personal admissions.
 
 ## Warm pool budget
 
-At 115.74 candidates/s, plan for 348 busy guests. If replacing a guest takes two seconds, expect about 232 more booting. A one-second ready reserve adds 116. That is **696 guest slots** before placement overhead, retries and zone loss. At 512 MiB each, guest memory alone is 348 GiB. Sustaining this rate also requires about 116 clean boots per second.
+At 115.74 candidates/s, plan for 348 busy guests. If replacing a guest takes two seconds, expect about 232 more booting. A one-second ready reserve adds 116. That is **696 guest slots** before placement overhead, retries and zone loss. At 512 MiB each, guest memory alone is 348 GiB. Sustaining this rate also requires about 116 clean boots per second. These figures describe the no-retry baseline.
 
 For three equal zones surviving one failure, provision at least 348 slots per zone under these assumptions. Measure cold boot percentiles, destruction lag, memory, CPU, burst size and queue delay before choosing fleet size. A ten-second validation average would require 1,158 busy guests alone.
 

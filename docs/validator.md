@@ -2,7 +2,7 @@
 
 [System design](system-design.md) · [Pool sizing](capacity.md)
 
-**One warm microVM per candidate.** Pay startup cost before the job arrives. Destroy the entire guest after its first assignment, including on timeout.
+**One warm microVM per browser test attempt.** Pay startup cost before the job arrives. Destroy the entire guest after its first assignment, including on timeout.
 
 ```mermaid
 flowchart LR
@@ -19,17 +19,17 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    A[Private staged bytes] --> B{Digest and size valid?}
+    A[Private staged bytes] --> B{Digest matches?}
     B -->|No| X[Quarantine and investigate]
-    B -->|Yes| C[Parse HTML and enforce policy]
+    B -->|Yes| C[Check size, syntax and policy]
     C -->|Violation| R[Reject candidate]
     C -->|Allowed| D[Lease clean browser]
     D --> E[Mobile and desktop probes]
     E --> F{Verdict}
     F -->|Pass| P[Issue digest-bound receipt]
     F -->|Candidate failure| R
-    F -->|Infrastructure failure| I[Retry same bytes in a fresh VM]
-    R --> J[Allow one new generation after cooldown]
+    F -->|Infrastructure failure| I[Recheck once in a fresh VM]
+    R --> J[Regenerate once if eligible after cooldown]
     P --> K[Publisher rechecks current job and policy]
 ```
 
@@ -57,7 +57,7 @@ Keep minimum ready capacity in every zone. Scale using arrival rate, queue age, 
 <details>
 <summary>Trust boundary and verdict contract</summary>
 
-A trusted host supervisor fetches staged bytes, checks the expected digest and transfers only the document and test plan through a bounded channel. No visitor data, cloud token or object-store URL enters the guest. Collect browser events and screenshots outside the page context. Enforce limits from outside the guest. Page scripts cannot declare themselves successful.
+A trusted host supervisor fetches staged bytes, checks the expected digest and transfers only the document and test plan through a bounded channel. The guest receives no separate profile, cloud token or object-store URL. Collect browser events and screenshots outside the page context. Enforce limits from outside the guest. Page scripts cannot declare themselves successful.
 
 ```json
 {
@@ -70,8 +70,8 @@ A trusted host supervisor fetches staged bytes, checks the expected digest and t
 
 Authenticate receipts between services. Reject stale attempts, image revocations, changed digests and wrong policy versions. Store reason codes and timings. Avoid retaining private screenshots and HTML in logs.
 
-- **Candidate failure** discards the note and quarantines or deletes the bytes. After five minutes allow one automatic regeneration if still eligible. A second failure leaves published state untouched.
-- **Infrastructure failure** retries validation of the same digest once on another healthy host, without paying for another model call. Persistent failures go to a restricted dead-letter queue. Bound retention and page operators.
+- **Candidate failure** discards the note and quarantines or deletes the bytes. After five minutes allow one automatic regeneration if still eligible. Transient model errors and generation timeouts use the same retry allowance. Respect longer provider cooldowns. Permanent configuration errors stop immediately. Recheck the date, consent, quota and revision before retrying. A second failure leaves published state untouched.
+- **Infrastructure failure** (for example, host loss) retries validation of the same digest once on another healthy host, without paying for another model call. Persistent failures go to a restricted dead-letter queue. Bound retention and page operators.
 - **Unknown or tampered input** fails closed. No automatic promotion after a timeout.
 
 </details>
