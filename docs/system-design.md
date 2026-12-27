@@ -8,52 +8,45 @@
 
 [Architecture overview](architecture.png) · [Future experiments](future-plans.md)
 
-## What triggers generation?
-
-```mermaid
-flowchart TD
-    A[TypeScript runtime] --> B[Regional Python resolver]
-    B --> C{Approved edition exists?}
-    C -->|Hit| D[Authorize exact version]
-    D --> E{CDN has bytes?}
-    E -->|Hit| F[Isolated art frame]
-    E -->|Miss| G[Fetch immutable file from object storage]
-    G --> F
-    C -->|Miss| H[Resolve fallback and create or join job]
-    H --> I[Show shared, older or bundled art]
-    H --> J[Background generation]
-    J -->|Published| D
-```
-
-**A visit starts a job only for a missing edition.** The scheduler can also prepare shared art, and an operator can explicitly replace a version. If a regional cache disappears, the resolver reads the durable index. If storage is temporarily unreachable, serve a fallback and investigate before regenerating.
-
 ## Generation pipeline
 
 ```mermaid
 flowchart TD
-    A[Personal request] --> J[Job builder]
-    B[Daily scheduler] -->|Shared only| J
-    C[Site art direction and assets] --> J
-    D[Permitted context] --> J
-    E[Latest note under 100 tokens] --> J
-    J --> T[Commit job and pending event together]
-    T --> Q[(NATS JetStream)]
-    Q --> W[Generator pool]
-    W -->|Quota admitted| M[Gemini]
-    M --> S[Private staging store]
-    S --> V[Validation queue]
-    V --> P[Ready sandbox pool]
-    P -->|Pass| O[Store approved HTML]
-    P -->|Rejected| R{Retry available?}
-    R -->|Once after cooldown| T
-    R -->|Exhausted| K[Keep fallback and previous note]
-    O --> F[Commit edition pointer and note when active]
-    F --> L[Refresh cache]
+    A[Visitor] --> B[Resolver]
+    B --> C{Personal cache}
+    C -->|Hit| D[Show personal art]
+    C -->|Miss| E[Show shared daily art]
+
+    E -->|Background| F[Job builder]
+    G[Daily scheduler] --> F
+    H[Visitor context] --> F
+    I[Previous artwork note] --> F
+
+    F --> J[Distributed queue]
+    J --> K[Generator pool]
+    K --> L[Gemini API]
+    L --> M[Sandbox pool]
+
+    M -->|Fail| N[Retry once]
+    N --> J
+    M -->|Pass| O[Artifact storage]
+    O --> P[Cache and CDN]
+    P -->|Personal edition ready| Q[Show personal art]
+    O --> R[Save note for tomorrow]
 ```
 
-The scheduler builds tomorrow’s shared edition ahead of midnight. Personal editions are created on demand.
+On a personal miss, the visitor sees shared art while the backend prepares their edition. Visitors who opt out see shared art only. The daily scheduler uses shared context and memory only.
 
-One eligible retry generates **fresh HTML** after five minutes. Both attempts count toward the daily budget. Terminal jobs block automatic resubmission for that edition. [Validator infrastructure failures](validator.md) have a separate retry policy.
+<details>
+<summary>Cache misses, visitor context and retries</summary>
+
+The browser can send optional display hints with the initial request. For a new personal job, the server combines allowed hints with profile preferences and the latest artwork note. Changes to device settings never change the daily cache key or trigger a new job.
+
+A missing CDN copy is restored from storage. Only a missing edition needs generation. If the shared work is unavailable, show eligible older art or the bundled fallback.
+
+After a failed validation, keep the current artwork and note. Retry generation once after five minutes if still eligible. Both attempts count toward the budget. A [sandbox outage](validator.md) allows a separate recheck of the same file.
+
+</details>
 
 ## Cache and identity
 
