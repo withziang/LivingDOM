@@ -30,7 +30,7 @@ flowchart TD
     F -->|Candidate failure| R
     F -->|Infrastructure failure| I[Recheck once in a fresh VM]
     R --> J[Regenerate once if eligible after cooldown]
-    P --> K[Publisher rechecks current job and policy]
+    P --> K[Verify job and policy before saving]
 ```
 
 | Probe | Proposed acceptance gate |

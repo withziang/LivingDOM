@@ -47,7 +47,7 @@ sequenceDiagram
     A->>F: Submit late pass with fence 41
     F-->>A: Reject stale result
     B->>F: Submit pass with fence 42
-    F-->>B: Accept one publication event
+    F-->>B: Accept validation result once
 ```
 
 Delivery is at least once. Each stage increments a durable fencing counter on claim. Renew leases only while the owner and counter match. Use authority-controlled expiry. An expired worker cannot commit, even if its replacement has not finished. Duplicate provider charges remain possible after ambiguous timeouts.

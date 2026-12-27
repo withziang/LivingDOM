@@ -27,7 +27,7 @@ flowchart TD
 
 **A visit starts a job only for a missing edition.** The scheduler can also prepare shared art, and an operator can explicitly replace a version. If a regional cache disappears, the resolver reads the durable index. If storage is temporarily unreachable, serve a fallback and investigate before regenerating.
 
-## What goes into the queue?
+## Generation pipeline
 
 ```mermaid
 flowchart TD
@@ -43,12 +43,12 @@ flowchart TD
     M --> S[Private staging store]
     S --> V[Validation queue]
     V --> P[Ready sandbox pool]
-    P -->|Pass| U[Publisher]
+    P -->|Pass| O[Store approved HTML]
     P -->|Rejected| R{Retry available?}
     R -->|Once after cooldown| T
     R -->|Exhausted| K[Keep fallback and previous note]
-    U --> O[Immutable object storage]
-    O --> F[Commit edition pointer and note]
+    O --> F[Commit edition pointer and note when active]
+    F --> L[Refresh cache]
 ```
 
 The scheduler builds tomorrow’s shared edition ahead of midnight. Personal editions are created on demand.
@@ -133,7 +133,7 @@ The queue carries a complete creative snapshot. Only the input object and truste
 3. **Enqueue.** A serializable FoundationDB transaction reads the deterministic edition key and creates one active job plus an outbox event if absent. An outbox relay publishes to replicated JetStream and records the acknowledgement. Replay is safe because consumers claim by job, stage and attempt.
 4. **Dispatch.** Separate shared and personal subjects reserve capacity for shared work. A global limiter allocates bounded request, token and spend allowances to worker groups. Charge every provider dispatch, including uncertain outcomes. Pause on throttling and respect provider cooldown. One API key does not establish concurrency.
 5. **Generate.** Decode a complete HTML document and optional plain-text note. Cap HTML at 2 MiB and model time at 60 seconds. Record usage. Stage bytes privately, then commit their digest and a validation event together. Validators receive a job reference and exact digest. Model credentials stay with generators.
-6. **Publish.** Verify the validator receipt, copy approved bytes to an immutable private key and verify the digest. In a short transaction compare the stage fence, lease, active definition, consent, policy, target day and prior version. For the current day, switch the edition pointer, note, status and change event together. For tomorrow’s shared work, stage only. Reject expired targets. A successful work with no valid note clears its memory. Sweep abandoned files after a grace period.
+6. **Finish the pipeline.** The worker verifies the validator receipt, saves approved bytes under an immutable object key and checks the digest. In a short transaction compare the stage fence, lease, active definition, consent, policy, target day and prior version. For the current day, switch the edition pointer, note, status and change event together. For tomorrow’s shared work, stage only. Reject expired targets. A successful work with no valid note clears its memory. Sweep abandoned files after a grace period.
 
 </details>
 
