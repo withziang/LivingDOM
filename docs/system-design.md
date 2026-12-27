@@ -4,7 +4,7 @@
 
 **Draft 0.5 · Design target of one million daily active visitors.** These are proposed interfaces and sizing assumptions. No production benchmark has been run.
 
-LivingDOM owns the page and assembles the creative brief on the server. A component ID identifies an internal artwork slot. [Embeds and reactive prompts](future-plans.md) are separate proposals.
+**Backend-driven generation.** The server builds the creative brief, calls Gemini, validates the result and caches the approved HTML for the day. The browser renders the artwork and handles interactions locally. Only the server decides when to generate a new edition.
 
 ## What triggers generation?
 

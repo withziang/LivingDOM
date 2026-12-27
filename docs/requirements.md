@@ -32,7 +32,7 @@ flowchart LR
 
 > A silver ocean knots into threads at a touch.
 
-Only the latest note goes forward. Previous HTML, CSS and JavaScript stay out of the prompt.
+Only the latest AI-written description of the artwork carries over. Visitor interactions stay in the browser and never inform future editions. Previous HTML, CSS and JavaScript stay out of the prompt.
 
 ## Milestones
 
