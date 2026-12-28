@@ -1,6 +1,6 @@
 # LivingDOM
 
-A personalized art website, generated on the fly and cached for the day.
+A personalized art website, html generated on the fly and cached for the day.
 
 *LivingDOM is developed and documented with AI assistance.*
 
