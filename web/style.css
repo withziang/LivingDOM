@@ -1,0 +1,12 @@
+* { box-sizing: border-box }
+body { margin: 0 auto; width: min(92%, 1600px); background: #faf8f1; color: #21241d; font: 16px Arial, sans-serif }
+header, section { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 3.5vh 0 }
+strong { font-size: 24px; letter-spacing: -1.3px }
+time, p { font: 12px/1.5 monospace; color: #55574d; margin: 7px 0 0 }
+#stage { height: 69svh; position: relative; overflow: hidden; background: linear-gradient(#e7d4ad,#ffedc5 55%,#235057 55%,#112f38) }
+.sun { width: min(22vw,27vh); aspect-ratio: 1; background: #ed552d; border-radius: 50%; position: absolute; left: 60%; top: 34%; transform: translate(-50%,-50%) }
+iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: none }
+h1 { font: 400 clamp(32px,4vw,62px)/1 Georgia,serif; letter-spacing: -.05em; margin: 0 }
+button { font: inherit; color: inherit; padding: 12px 24px; border: 1px solid; border-radius: 30px; background: transparent; cursor: pointer }
+button:hover { color: #faf8f1; background: #21241d }
+@media(max-width: 600px) { #stage { height: 65svh } time { font-size: 10px } }

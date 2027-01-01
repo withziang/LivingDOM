@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Tidal Studies</title>
+<style>body{margin:0;overflow:hidden}canvas{display:block;touch-action:none}</style>
+<canvas></canvas>
+<script>
+const canvas = document.querySelector('canvas')
+const ctx = canvas.getContext('2d')
+const phase = __SEED__ / 4294967296 * Math.PI * 2
+const {sin, cos, exp, PI} = Math
+let w,h,x=.5,y=.5,tx=.5,ty=.5
+function resize(){
+  const scale = Math.min(devicePixelRatio,2)
+  w = innerWidth
+  h = innerHeight
+  canvas.width = w*scale
+  canvas.height = h*scale
+  ctx.scale(scale,scale)
+}
+resize()
+addEventListener('resize',resize)
+canvas.onpointermove = e => {tx=e.clientX/w;ty=e.clientY/h}
+function paint(ms){
+  const t=ms/2900
+  x+=(tx-x)*.045
+  y+=(ty-y)*.045
+  const sky=ctx.createLinearGradient(0,0,0,h*.7)
+  sky.addColorStop(0,'#e2c9a6')
+  sky.addColorStop(1,'#fff0c9')
+  ctx.fillStyle=sky
+  ctx.fillRect(0,0,w,h)
+  const r=Math.min(w*.19,h*.215)
+  ctx.fillStyle='#ed5023'
+  ctx.beginPath()
+  ctx.arc(w*(.63+.035*sin(phase)),h*.35,r,0,2*PI)
+  ctx.fill()
+  for(let i=0;i<84;i++){
+    const v=i/83
+    ctx.beginPath()
+    ctx.moveTo(-1,h+1)
+    for(let j=0;j<=300;j++){
+      const u=j/300
+      const swell=sin(7*u+v*4+t+phase)+.52*cos(14*u-v*6-t)+.18*sin(27*u+v*11+t)
+      const pull=exp(-38*(u-x)**2)*(y-.65)*.53*sin(PI*v)
+      const level=.49+v*.67 + (.044+.057*sin(PI*v))*swell + pull
+      ctx.lineTo(u*w,h*level)
+    }
+    ctx.lineTo(w+1,h+1)
+    ctx.fillStyle='hsl('+(183+24*v)+' 49% '+(36-26*v)+'%)'
+    ctx.fill()
+    ctx.strokeStyle=i%9===0?'#ffe4ab':'#c1dcc3a6'
+    ctx.lineWidth=i%9===0?1.45:.7
+    ctx.stroke()
+  }
+  requestAnimationFrame(paint)
+}
+paint(0)
+parent.postMessage('painted','http://127.0.0.1:8000')
+</script>
+</html>
