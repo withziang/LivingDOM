@@ -17,7 +17,10 @@ python3 server.py
 ```
 
 Visit **http://127.0.0.1:8000**. Use this exact address because the origin checks
-and sandbox expect it. Port 8001 serves the art. Move the pointer over the waves.
+and sandbox expect it. Port 8001 serves the art. If the frame fails to signal its first paint within
+three seconds, the local demo retries the exact trusted template on port 8000
+with sandboxing still enforced. Remove this fallback before allowing any
+model-generated HTML. Move the pointer over the waves.
 Stop unloads the frame. Reduced motion starts with a still image.
 
 The first visit each UTC day queues one shared **Tidal Studies** edition. A Python

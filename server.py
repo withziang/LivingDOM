@@ -9,13 +9,13 @@ from editions import Editions, WEB
 APP = "http://127.0.0.1:8000"
 ART = "http://127.0.0.1:8001"
 HOST_POLICY = ("default-src 'none'; img-src data:; script-src 'self'; style-src 'self'; "
-               f"connect-src 'self'; frame-src {ART}; frame-ancestors 'none'; base-uri 'none'")
+               f"connect-src 'self'; frame-src 'self' {ART}; frame-ancestors 'none'; base-uri 'none'")
 ART_POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
               f"frame-ancestors {APP}; form-action 'none'; base-uri 'none'; sandbox allow-scripts")
 
 
 class Handler(BaseHTTPRequestHandler):
-    def send(self, mime, body):
+    def send(self, mime, body, *, artwork=False):
         self.send_response(200)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -23,7 +23,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        self.send_header("Content-Security-Policy", ART_POLICY if self.server.art else HOST_POLICY)
+        self.send_header("Content-Security-Policy", ART_POLICY if artwork else HOST_POLICY)
         self.end_headers()
         self.wfile.write(body)
 
@@ -33,12 +33,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid_host():
             return self.send_error(403)
-        if self.server.art:
-            if self.path.startswith("/art/"):
-                data = self.server.store.artifact(self.path[5:])
-                if data:
-                    return self.send("text/html", data)
-        else:
+        # Only the exact bundled template is eligible for the loopback fallback.
+        # Remove this route before enabling arbitrary model-generated documents.
+        prefix = "/art/" if self.server.art else "/trusted-demo/"
+        if self.path.startswith(prefix):
+            data = self.server.store.artifact(self.path[len(prefix):])
+            if data:
+                return self.send("text/html", data, artwork=True)
+        elif not self.server.art:
             files = {"/": ("text/html", "index.html"), "/app.js": ("text/javascript", "app.js"),
                      "/style.css": ("text/css", "style.css")}
             if self.path in files:
@@ -52,6 +54,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.art or self.path != "/v1/components/tide/resolve":
             return self.send_error(404)
         state = self.server.store.resolve()
+        self.log_message("edition %s status=%s available=%s", state["day"],
+                         state["status"], bool(state["version"]))
         if state["status"] in ("queued", "running"):
             self.server.wake.set()
         self.send("application/json", json.dumps(state).encode())

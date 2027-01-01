@@ -55,6 +55,13 @@ class HTTPTests(unittest.TestCase):
                 with client.open(ART + "/art/" + version) as response:
                     self.assertIn("sandbox allow-scripts", response.headers["Content-Security-Policy"])
                     self.assertEqual(digest(response.read()), version)
+                with client.open(APP + "/trusted-demo/" + version) as response:
+                    self.assertIn("sandbox allow-scripts", response.headers["Content-Security-Policy"])
+                    self.assertEqual(digest(response.read()), version)
+                for path in ("/art/" + version, "/trusted-demo/unknown"):
+                    with self.assertRaises(HTTPError) as error:
+                        client.open(APP + path)
+                    self.assertEqual(error.exception.code, 404)
             with running(data):
                 self.assertEqual(resolve()["version"], version)
                 with client.open(ART + "/art/" + version) as response:
